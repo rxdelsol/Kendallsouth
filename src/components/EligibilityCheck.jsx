@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { daysUntil, statusOf } from "../utils/credStatus";
 import { PageHead } from "./Shell.jsx";
 import "./styles/matrix.css";
-import "./styles/matrix.css";
+import ChecklistMatrix from "./ChecklistMatrix.jsx";
 
 // Debe coincidir con las claves de FHIR_PAYERS en api/_lib/fhirDirectory.js.
 // Solo metadatos (sin secretos ni lógica) — la verificación real vive en el
@@ -76,6 +76,8 @@ export default function EligibilityCheck() {
   const [payerQ, setPayerQ] = useState("");
   const [fDoc, setFDoc] = useState("all");
   const [onlyGaps, setOnlyGaps] = useState(false);
+  // "checklist" = vista Seguros 2027 por sector; "matrix" = matriz completa
+  const [view, setView] = useState("checklist");
 
   // Verificación automática de Medicare (CMS/PECOS), keyed por NPI.
   const [medStatus, setMedStatus] = useState({}); // npi -> { enrolled, eid, error }
@@ -333,6 +335,15 @@ export default function EligibilityCheck() {
       <PageHead icono="matrix" titulo="Provider × Payer Network Participation"
         sub="View each provider's participation status with different insurance payers" />
 
+      <div className="ck-viewswitch">
+        <button type="button" className={"mx-chip" + (view === "checklist" ? "" : " ghost")} onClick={() => setView("checklist")}>Checklist 2027</button>
+        <button type="button" className={"mx-chip" + (view === "matrix" ? "" : " ghost")} onClick={() => setView("matrix")}>Matriz completa</button>
+      </div>
+
+      {view === "checklist" && <ChecklistMatrix insurances={insurances} />}
+
+      {view === "matrix" && (<>
+
       <div className="filterbar">
         <div className="flex flex-col gap-1">
           <label>Provider</label>
@@ -432,6 +443,8 @@ export default function EligibilityCheck() {
           </table>
         </div>
       </div>
+
+      </>)}
 
       {/* Verificación en vivo. Va debajo y plegada: la matriz es lo que se
           mira todos los días; esto se usa cuando hay una duda concreta. */}

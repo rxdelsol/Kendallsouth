@@ -1,0 +1,37 @@
+/* src/components/styles/checklist.css — Checklist 2027 (Provider × Payer) */
+
+.ck-panel{ margin-bottom:14px }
+.ck-tabs{ display:flex; gap:4px; padding:10px 12px 0; border-bottom:1px solid var(--line2) }
+.ck-tab{
+  font:inherit; font-size:12.5px; font-weight:600; color:var(--muted); background:none;
+  border:0; border-bottom:2px solid transparent; padding:8px 12px; cursor:pointer;
+}
+.ck-tab.on{ color:var(--accent-2); border-bottom-color:var(--accent) }
+.ck-table td{ padding:4px 6px }
+.ck-table th{ font-size:11.5px; white-space:normal; min-width:110px }
+
+.ck-cell{
+  font:inherit; display:inline-block; min-width:124px; border:0; border-radius:6px;
+  padding:5px 9px; font-size:11px; font-weight:600; cursor:pointer;
+}
+.ck-cell.sel{ box-shadow:inset 0 0 0 2px currentColor }
+.ck-dot{ width:11px; height:11px; border-radius:50%; display:inline-block }
+
+/* Mismos colores que la hoja de Claude: verde, azul, amarillo, morado, naranja, gris, rojo */
+.ck-green{ background:#d6f0dc; color:#1d6b34 }
+.ck-blue{ background:#dbe8fb; color:#1f4f99 }
+.ck-yellow{ background:#fbe7a6; color:#7a5a00 }
+.ck-yellow-soft{ background:#fdf3d2; color:#8a6d12 }
+.ck-purple{ background:#e9ddf7; color:#5b2f91 }
+.ck-orange{ background:#fde0c8; color:#9a4a0c }
+.ck-gray{ background:#e6e8ec; color:#4c5563 }
+.ck-gray-soft{ background:#f2f3f5; color:#8a919c }
+.ck-red{ background:#f8d7d5; color:#9b2620 }
+
+.ck-detail{ padding:12px 16px; border-top:1px solid var(--line2); font-size:12.5px }
+.ck-detail ul{ margin:8px 0 0; padding-left:18px }
+.ck-detail li{ margin-bottom:6px }
+.ck-notes{ color:var(--muted); font-size:11.5px }
+.ck-mono{ font-family:"IBM Plex Mono",monospace; font-size:11px; color:var(--muted) }
+.ck-foot{ padding:10px 16px 14px; margin:0 }
+.ck-viewswitch{ display:flex; gap:7px; margin:0 0 12px }
