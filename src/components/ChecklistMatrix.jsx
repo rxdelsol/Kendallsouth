@@ -107,6 +107,43 @@ export const SECTORS = [
   },
 ];
 
+
+// Fila que se crea en el tracker cuando una casilla no tiene ninguna y se
+// edita desde aquí: [nombre del seguro, tipo]. El nombre tiene que cumplir el
+// filtro de su fila (P.*) para que la casilla la vuelva a encontrar.
+const NEW_ROW = {
+  "Medicare": ["Medicare", "Medicare"], "Medicaid FFS": ["Medicaid", "Medicaid"],
+  "Aetna comercial": ["Aetna", "HMO"], "Aetna Medicare": ["Aetna Medicare", "Medicare"],
+  "Aetna Better Health": ["Aetna Medicaid", "Medicaid"], "BSN (Aetna Better Health)": ["Aetna Medicaid", "Medicaid"],
+  "Oscar": ["Oscar", "HMO"], "Florida Blue": ["Florida Blue", "Other"],
+  "Florida Blue Medicare": ["Florida Blue - Medicare", "Medicare"], "UHC comercial": ["United HealthCare", "HMO"],
+  "UHC Medicare Advantage": ["United HealthCare", "Medicare"], "UHC Community Plan": ["United HealthCare", "Medicaid"],
+  "Cigna": ["Cigna", "Other"], "Ambetter": ["Ambetter", "Other"], "Ambetter / Sunshine": ["Ambetter", "Other"],
+  "Molina Marketplace": ["Molina", "Other"], "Molina": ["Molina", "Other"], "Molina Medicaid": ["Molina Medicaid", "Medicaid"],
+  "Sunshine Medicaid": ["Sunshine", "Medicaid"], "Florida Community Care": ["Florida Community Care", "Medicaid"],
+  "Curative": ["Curative", "PPO"], "WellCare": ["WellCare", "Other"], "Humana / CarePlus": ["HUMANA", "Other"],
+  "Solis": ["Solis Health Plans", "Medicare"], "Optum Physical Health": ["Optum", "Other"],
+  "Optum / UBH (UHC, UMR, Oscar)": ["Optum", "Other"], "Evernorth (Cigna conductual)": ["Evernorth Behavioral Health", "Other"],
+  "Carelon": ["Carelon Behavioral Health", "Other"], "Florida Blue / Lucet": ["Lucet (Florida Blue behavioral)", "Other"],
+  "Headway": ["Headway", "Other"], "Humana Behavioral": ["Humana Behavioral Health", "Other"],
+};
+
+const today = () => { const d = new Date(); return `${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}/${d.getFullYear()}`; };
+const stripTag = (n) => (n || "").replace(/ ?\u00b7? ?Checklist \d{2}\/\d{2}\/\d{4}:[^\u00b7]*/g, "").replace(/\s*\u00b7\s*/g, " \u00b7 ").replace(/^ \u00b7 | \u00b7 $/g, "").trim();
+
+// Arma la nota nueva: lo que ya decía la fila (sin la etiqueta anterior) +
+// "Checklist MM/DD/AAAA: <estado> (<detalle>)".
+function newNotes(oldNotes, st, detail) {
+  let label = STATES[st].label;
+  if (st === "en_red") label = `En red (confirmado ${today()}${detail ? " en " + detail : ""})`;
+  else if (st === "aprobado") label = "Approved, effective date pending" + (detail ? " — " + detail : "");
+  else if (st === "grupo") label = "Aplicado por grupo" + (detail ? " — " + detail : "");
+  else if (st === "aplicado") label = "Applied" + (detail ? " — " + detail : "");
+  else if (detail) label += " — " + detail;
+  const base = stripTag(oldNotes);
+  return (base ? base + " \u00b7 " : "") + `Checklist ${today()}: ${label}`;
+}
+
 const TAG = /Checklist \d{2}\/\d{2}\/\d{4}:\s*([^·]*)/;
 
 // Estado de UNA fila del tracker
@@ -136,9 +173,44 @@ function bestOf(states) {
   return states.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b))[0];
 }
 
-export default function ChecklistMatrix({ insurances }) {
+export default function ChecklistMatrix({ insurances, onChanged }) {
   const [sector, setSector] = useState("pcp");
-  const [open, setOpen] = useState(null); // {payer, doc, rows}
+  const [open, setOpen] = useState(null); // {payer, doc, rows, st}
+  const [edSt, setEdSt] = useState("sin");
+  const [edDetail, setEdDetail] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState("");
+
+  function openCell(payer, k, rows, st) {
+    setOpen({ payer, doc: k, rows, st });
+    setEdSt(st); setEdDetail(""); setMsg("");
+  }
+
+  async function save() {
+    if (!open) return;
+    if (edSt === "en_red" && !edDetail.trim()) { setMsg("Para marcar En red escribe dónde se confirmó (portal, directorio, carta…)."); return; }
+    setSaving(true); setMsg("");
+    try {
+      const docName = D[open.doc][0];
+      const own = open.rows.filter((x) => x.doctorName === docName);
+      const network = edSt === "en_red" ? "In Network" : "Out of Network";
+      const targets = own.length ? own : [null];
+      for (const x of targets) {
+        const [nm, ty] = NEW_ROW[open.payer] || [open.payer, "Other"];
+        const body = x
+          ? { id: x.id, name: x.name, type: x.type, doctorName: x.doctorName, network, expiration: x.expiration, notes: newNotes(x.notes, edSt, edDetail.trim()) }
+          : { name: nm, type: ty, doctorName: docName, network, expiration: null, notes: newNotes("", edSt, edDetail.trim()) };
+        const r = await fetch("/api/save-insurance", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || j.ok === false) throw new Error(j.error || `HTTP ${r.status}`);
+      }
+      setMsg(own.length > 1 ? `Guardado en ${own.length} filas del tracker.` : own.length ? "Guardado en el tracker." : "Fila creada en el tracker.");
+      setOpen(null);
+      onChanged && (await onChanged());
+    } catch (e) {
+      setMsg("No se pudo guardar: " + e.message);
+    } finally { setSaving(false); }
+  }
 
   const grid = useMemo(() => {
     const out = {};
@@ -153,8 +225,8 @@ export default function ChecklistMatrix({ insurances }) {
           const [docName] = D[k];
           const rows = insurances.filter((x) => x.doctorName === docName && match(x) && !/HBOT/i.test(N(x)));
           let st;
-          if (s.na && s.na[`${label}|${k}`]) st = "na";
-          else if (rows.length) st = bestOf(rows.map(stateOfRow));
+          if (rows.length) st = bestOf(rows.map(stateOfRow));
+          else if (s.na && s.na[`${label}|${k}`]) st = "na";
           else if (groupRows.some((g) => stateOfRow(g) === "aplicado" || stateOfRow(g) === "grupo")) st = "grupo";
           else if (groupRows.some((g) => g.network === "In Network")) st = "verificar";
           else st = "sin";
@@ -176,7 +248,7 @@ export default function ChecklistMatrix({ insurances }) {
       <div className="ck-tabs" role="tablist">
         {SECTORS.map((s) => (
           <button key={s.id} role="tab" aria-selected={sector === s.id}
-            className={"ck-tab" + (sector === s.id ? " on" : "")} onClick={() => { setSector(s.id); setOpen(null); }}>
+            className={"ck-tab" + (sector === s.id ? " on" : "")} onClick={() => { setSector(s.id); setOpen(null); setMsg(""); }}>
             {s.title}
           </button>
         ))}
@@ -206,7 +278,7 @@ export default function ChecklistMatrix({ insurances }) {
                     <td key={c.k}>
                       <button type="button" className={"ck-cell " + STATES[c.st].cls + (isOpen ? " sel" : "")}
                         title={c.rows.map((x) => `${x.name} (${x.type}) · ${x.network}${x.notes ? " · " + x.notes : ""}`).join("\n") || "Sin fila en el tracker"}
-                        onClick={() => setOpen(isOpen ? null : { payer: r.label, doc: c.k, rows: c.rows })}>
+                        onClick={() => (isOpen ? setOpen(null) : openCell(r.label, c.k, c.rows, c.st))}>
                         {STATES[c.st].label}
                       </button>
                     </td>
@@ -218,9 +290,30 @@ export default function ChecklistMatrix({ insurances }) {
         </table>
       </div>
 
+      {msg && !open && <p className="ck-msg">{msg}</p>}
+
       {open && (
         <div className="ck-detail">
           <b>{open.payer} · {D[open.doc][1]}</b>
+          <div className="ck-editor">
+            <label>Estado
+              <select value={edSt} onChange={(e) => setEdSt(e.target.value)} className="p-2 rounded ks-field text-sm">
+                {ORDER.map((k) => <option key={k} value={k}>{STATES[k].label}</option>)}
+              </select>
+            </label>
+            <label className="ck-grow">{edSt === "en_red" ? "¿Dónde se confirmó? (obligatorio)" : "Detalle (opcional)"}
+              <input value={edDetail} onChange={(e) => setEdDetail(e.target.value)} className="p-2 rounded ks-field text-sm"
+                placeholder={edSt === "en_red" ? "p. ej. directorio Oscar 2027, sede 14740" : "p. ej. caso 12345, enviado por fax"} />
+            </label>
+            <button type="button" className="btn-pri" onClick={save} disabled={saving}>{saving ? "Guardando…" : "Guardar"}</button>
+            <button type="button" className="mx-chip ghost" onClick={() => setOpen(null)} disabled={saving}>Cancelar</button>
+          </div>
+          {msg && <p className="ck-msg">{msg}</p>}
+          <p className="ck-notes">
+            {open.rows.filter((x) => x.doctorName === D[open.doc][0]).length
+              ? "Se actualiza la fila de este proveedor en el tracker: el estado reemplaza la etiqueta Checklist anterior y el resto de la nota se conserva."
+              : "No hay fila de este proveedor: al guardar se crea una nueva en el tracker."}
+          </p>
           {open.rows.length === 0 ? <p>No hay ninguna fila en el tracker para esta combinación.</p> : (
             <ul>
               {open.rows.map((x) => (
@@ -234,7 +327,7 @@ export default function ChecklistMatrix({ insurances }) {
       <p className="mx-hint ck-foot">
         <b>En red</b> = In Network en el tracker <i>y</i> confirmado en una fuente oficial (la nota dice “confirmado”).
         Un In Network sin confirmar sale como <b>Verificar</b>. <b>Acción nuestra</b> = está en red pero con otro grupo o sede; falta añadir el TIN o la sede 14740 de KSMC.
-        Haz clic en una celda para ver las filas del tracker de las que sale.
+        Haz clic en una celda para ver sus filas del tracker y cambiar el estado.
       </p>
     </div>
   );

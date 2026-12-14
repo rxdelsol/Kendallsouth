@@ -340,7 +340,7 @@ export default function EligibilityCheck() {
         <button type="button" className={"mx-chip" + (view === "matrix" ? "" : " ghost")} onClick={() => setView("matrix")}>Matriz completa</button>
       </div>
 
-      {view === "checklist" && <ChecklistMatrix insurances={insurances} />}
+      {view === "checklist" && <ChecklistMatrix insurances={insurances} onChanged={async () => { const r = await fetch("/api/get-insurances").then((x) => x.json()).catch(() => null); if (r?.ok) setInsurances(r.data || []); }} />}
 
       {view === "matrix" && (<>
 
