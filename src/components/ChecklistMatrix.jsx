@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import "./styles/checklist.css";
 
 // Checklist 2027 — la misma vista que la hoja "Seguros 2027 — matriz por
@@ -180,6 +180,9 @@ export default function ChecklistMatrix({ insurances, onChanged }) {
   const [edDetail, setEdDetail] = useState("");
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
+  const detailRef = useRef(null);
+  // El editor va debajo de la tabla: al abrir una casilla se lleva a la vista.
+  useEffect(() => { if (open && detailRef.current) detailRef.current.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [open]);
 
   function openCell(payer, k, rows, st) {
     setOpen({ payer, doc: k, rows, st });
@@ -293,7 +296,7 @@ export default function ChecklistMatrix({ insurances, onChanged }) {
       {msg && !open && <p className="ck-msg">{msg}</p>}
 
       {open && (
-        <div className="ck-detail">
+        <div className="ck-detail" ref={detailRef}>
           <b>{open.payer} · {D[open.doc][1]}</b>
           <div className="ck-editor">
             <label>Estado
